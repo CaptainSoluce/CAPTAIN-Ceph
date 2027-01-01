@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>CAPTAIN-Ceph : calculateur d’espace Ceph</title>
+<style>:root{--bleu:#0E6BA8;--nuit:#001A39;--rouge:#DA2525;--encre:#23303d;--gris:#5a6068;--ligne:#d9e0e8;--fond:#f6f8fb}
+*{box-sizing:border-box}body{margin:0;font:16px/1.5 Roboto,system-ui,Arial,sans-serif;color:var(--encre);background:#fff}
+#app{max-width:1100px;margin:auto;padding:16px}h1{font-size:1.6rem;line-height:1.2;margin:0 0 6px;color:var(--nuit)}h2{font-size:1.15rem;margin:0 0 10px;color:var(--nuit)}p{margin:0 0 10px}
+.intro,.aide{color:var(--gris)}.aide{font-size:.9rem}
+button,input,select{font:inherit}button{cursor:pointer}a{color:var(--bleu)}
+.carte{border:1px solid var(--ligne);border-radius:14px;padding:18px;margin:0 0 16px;background:#fff}
+.champs{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:flex-end}.champs label{display:block;font-weight:700;font-size:.92rem}
+.champs input:not([type=checkbox]):not([type=range]),.champs select{display:block;border:1px solid #9aa7b5;border-radius:10px;padding:9px 12px;min-height:46px;background:#fff;margin-top:4px;max-width:100%}
+.principal{background:var(--rouge);color:#fff;border:0;border-radius:10px;padding:10px 18px;font-weight:700;min-height:46px}.principal:hover{background:#b81d1d}
+.second{background:#fff;color:var(--nuit);border:1px solid #9aa7b5;border-radius:10px;padding:10px 16px;min-height:46px}.second:hover{background:var(--fond)}
+:focus-visible{outline:3px solid #f59e0b;outline-offset:2px}
+.avis{border-left:4px solid #f59e0b;background:#fff8e6;padding:10px 14px;border-radius:6px;margin:12px 0}.avis:empty{display:none}
+.tableau{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--ligne)}th{color:var(--nuit)}
+.credits{font-size:.86rem;color:var(--gris);border-top:1px solid var(--ligne);padding-top:12px;margin-top:22px}
+@media(max-width:560px){#app{padding:10px}.carte{padding:14px}h1{font-size:1.35rem}}
+.groupe{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:flex-end;margin-bottom:14px}.suite{margin-top:22px}[hidden]{display:none!important}
+.gros{font-size:2rem;line-height:1.2;font-weight:700;color:var(--nuit);margin:0 0 2px}#out th{width:48%}
+.barre{display:flex;height:30px;border-radius:8px;overflow:hidden;margin:16px 0 8px;background:#e3e8ee}.barre i{display:block;height:100%}
+.legende{display:flex;flex-wrap:wrap;gap:6px 20px;margin:0 0 12px;padding:0;list-style:none;font-size:.92rem}.legende i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:7px}
+details{margin:0 0 14px}summary{cursor:pointer}details ul{margin:8px 0;padding-left:20px}
+.cas{border-left:5px solid #2e7d32;background:var(--fond);border-radius:6px;padding:12px 14px;margin:0 0 12px}.cas h3{margin:0 0 4px;font-size:1.02rem;color:var(--nuit)}.cas p{margin:4px 0 0}.cas b{display:inline-block;border-radius:6px;padding:1px 9px;color:#fff;background:#2e7d32;font-size:.88rem}
+.cas.fragile{border-color:#b45309}.cas.fragile b{background:#b45309}.cas.grave{border-color:#c2410c}.cas.grave b{background:#c2410c}.cas.critique{border-color:#b42318}.cas.critique b{background:#b42318}
+pre{background:var(--nuit);color:#eef3f8;border-radius:10px;padding:14px;overflow-x:auto;font:.88rem/1.55 ui-monospace,Consolas,monospace;margin:0 0 8px;white-space:pre}#cmd h3{margin:18px 0 8px;font-size:1rem;color:var(--nuit)}.nom{font-weight:700;font-size:.92rem}.nom input{border:1px solid #9aa7b5;border-radius:10px;padding:8px 12px;min-height:44px;margin-left:6px;max-width:100%}
+.grosreco{font-size:1.25rem;font-weight:700;color:var(--nuit);margin:0 0 6px}#reco .tableau{margin-top:14px}#reco td,#reco th{width:auto}
+</style></head><body><div id="app">
+<form class="carte" onsubmit="return false">
+<h2>Vos serveurs</h2>
+<div id="groupes"></div>
+<button class="second" id="ajout" type="button">Ajouter des serveurs différents</button>
+<h2 class="suite">Votre besoin</h2>
+<div class="champs">
+<label>Usage<select id="usage"><option value="rbd">Machines virtuelles, bases de données</option><option value="fs">Fichiers partagés</option><option value="s3">Objets, archives (S3)</option></select></label>
+<label>Données à stocker (To)<input id="but" type="number" min="0" step="any" placeholder="facultatif" style="width:170px"></label>
+</div>
+<h2 class="suite">Votre protection</h2>
+<div class="champs">
+<label>Protection des données<select id="prot"><optgroup label="Réplication"><option value="r3" selected>3 copies</option><option value="r2">2 copies</option><option value="r4">4 copies</option></optgroup><optgroup label="Codage à effacement (erasure coding)"><option value="2+2">2+2</option><option value="4+2">4+2</option><option value="8+3">8+3</option><option value="ec">Autre…</option></optgroup></select></label>
+<label class="ec" hidden>Données (k)<input id="k" type="number" min="2" max="20" value="6" style="width:100px"></label>
+<label class="ec" hidden>Parité (m)<input id="m" type="number" min="1" max="10" value="3" style="width:100px"></label>
+<label>Garder la place de reconstruire après<select id="res"><option value="s1" selected>la perte d’un serveur</option><option value="s2">la perte de deux serveurs</option><option value="d">la perte d’un disque</option><option value="0">rien (déconseillé)</option></select></label>
+<label>Remplissage à ne pas dépasser<select id="seuil"><option value="70">70 %</option><option value="75">75 %</option><option value="80">80 %</option><option value="85" selected>85 % (alerte de Ceph)</option></select></label>
+<label>Moniteurs (un par serveur)<select id="mon"><option value="1">1</option><option value="3" selected>3</option><option value="5">5</option></select></label>
+</div>
+</form>
+<div id="out" class="carte" aria-live="polite"></div>
+<section class="carte" aria-live="polite"><h2>Notre recommandation</h2><div id="reco"></div></section>
+<section class="carte"><h2>Que se passe-t-il en cas de panne ?</h2><div id="pannes"></div></section>
+<section class="carte" id="cmd"><h2>Les commandes de configuration</h2>
+<p>À lancer <strong>une seule fois</strong>, depuis un serveur d’administration du cluster, et non sur chaque serveur : Ceph transmet la configuration aux autres. Le cluster doit déjà être installé avec cephadm, serveurs et disques ajoutés.</p>
+<label class="nom">Nom du pool <input id="nom" value="donnees" maxlength="40" spellcheck="false" autocapitalize="off"></label>
+<h3>1. Configurer</h3><pre id="c1" tabindex="0"></pre><button class="second" type="button" data-copie="c1">Copier</button>
+<h3>2. Vérifier</h3><pre id="c2" tabindex="0"></pre><button class="second" type="button" data-copie="c2">Copier</button>
+<h3>3. En cas de panne</h3><pre id="c3" tabindex="0"></pre><button class="second" type="button" data-copie="c3">Copier</button>
+<div class="avis">Relisez ces commandes et essayez-les hors production. Sur un cluster déjà en service, changer la protection ou les seuils peut déplacer beaucoup de données ou bloquer les écritures.</div></section>
+<details class="aide"><summary>Comment le calcul est fait</summary><ul>
+<li>Chaque copie, ou chaque morceau, va sur un serveur différent. C’est le réglage par défaut de Ceph.</li>
+<li>L’espace conseillé est celui qui laisse les disques sous le remplissage choisi, même après la perte prévue et la reconstruction des copies.</li>
+<li>Par défaut, Ceph alerte à 85 % de remplissage d’un disque et bloque les écritures à 95 %.</li>
+<li>Le calcul suppose une répartition parfaite entre les disques. En pratique, certains se remplissent plus vite que d’autres.</li>
+<li>Il ne compte ni les métadonnées, ni la perte due aux très petits fichiers, ni le gain d’une compression.</li>
+<li>Les pannes sont vues au pire : plusieurs serveurs perdus en même temps, les plus gros d’abord, et ceux qui portent les moniteurs.</li>
+<li>Ceph attend 10 minutes avant de reconstruire, et n’utilise plus un disque pour reconstruire au-delà de 90 % de remplissage. Ce sont ses réglages par défaut.</li>
+<li>Les commandes suivent la documentation des versions Squid et Tentacle.</li>
+<li>Un disque correspond à un OSD. Les disques réservés au système ou au journal ne sont pas à compter.</li>
+</ul></details>
+<div class="avis"><strong>Ceph ne remplace pas une sauvegarde.</strong> Un effacement ou un rançongiciel touche toutes les copies à la fois.</div>
+<p class="credits">Outil créé par Captain Soluce, d’après les règles de la <a href="https://docs.ceph.com/en/latest/rados/" target="_blank" rel="noopener">documentation de Ceph</a>. Captain Soluce n’est pas affilié au projet Ceph. Code : Vincent Pleux, Captain Soluce, <a href="https://polyformproject.org/licenses/noncommercial/1.0.0" target="_blank" rel="noopener">licence PolyForm Noncommercial 1.0.0</a> ; usage commercial du code sur accord.</p></div>
+<script>(function(){function h(){parent.postMessage({type:'captain:hauteur',hauteur:Math.ceil(document.documentElement.getBoundingClientRect().height)+4},'*')}
+addEventListener('load',h);addEventListener('resize',h);if(window.ResizeObserver)new ResizeObserver(h).observe(document.documentElement);h();})();
+window.copierTexte=async function(t){try{await navigator.clipboard.writeText(t);return true}catch(e){var a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0';document.body.appendChild(a);a.select();var ok=false;try{ok=document.execCommand('copy')}catch(x){}a.remove();return ok}};
+</script>
+<script>/* CAPTAIN-Ceph, calculateur d'espace Ceph. Author: Vincent Pleux, Copyright 2027 Vincent Pleux and CAPTAIN SOLUCE.
+   PolyForm Noncommercial License 1.0.0, https://polyformproject.org/licenses/noncommercial/1.0.0
+   Règles : documentation de Ceph (mon-config-ref, pools, erasure-code). Aucun appel réseau, aucun stockage. */
+/* Plus grand morceau x que l'on peut poser sur n serveurs différents : somme(min(c_i, x)) >= n.x */
+function morceau(caps, n) {
+  const c = [...caps].filter(v => v > 0).sort((a, b) => b - a);
+  if (c.length < n) return 0;
+  /* si les j plus gros serveurs reçoivent chacun un morceau de chaque donnée, les autres portent le reste */
+  let reste = c.reduce((a, b) => a + b, 0);
+  for (let j = 0; j < n; j++) { const x = reste / (n - j); if (c[j] <= x + 1e-9) return x; reste -= c[j]; }
+  return c[n - 1];
+}
+function calcul({ groupes, rep, k, m, reserve, seuil }) {
+  const n = rep || k + m, data = rep ? 1 : k, liste = [];
+  groupes.forEach(g => { for (let i = 0; i < g.n; i++) liste.push({ cap: g.d * g.t, t: g.t, d: g.d }); });
+  const caps = liste.map(s => s.cap), brut = caps.reduce((a, b) => a + b, 0), H = liste.length;
+  if (H < n) return { erreur: 'serveurs', n, H };
+  const disque = () => Math.min(...groupes.map(g => { const i = liste.findIndex(s => s.t === g.t && s.d === g.d); return morceau(caps.map((c, j) => j === i ? c - g.t : c), n); }));
+  const perdus = reserve === 's1' ? 1 : reserve === 's2' ? 2 : 0;
+  let mode = reserve, x;
+  if (perdus && H - perdus < n) mode = 'd';
+  if (mode === 's1' || mode === 's2') x = morceau([...caps].sort((a, b) => b - a).slice(perdus), n);
+  else if (mode === 'd') { x = disque(); if (!x) { mode = '0'; x = morceau(caps, n); } }
+  else x = morceau(caps, n);
+  const utile = x * data * seuil, ecrit = utile * n / data, max = morceau(caps, n) * data * .95;
+  /* min_size par défaut : taille - taille/2 en réplication, k + min(1, m-1) en codage à effacement */
+  const min = rep ? rep - Math.floor(rep / 2) : k + Math.min(1, m - 1);
+  return { n, H, brut, utile, ecrit, max, mode, perte: n - data, arret: n - min, rendement: data / n };
+}
+/* Remplissage des disques (0 à 1 et plus) pour poser n morceaux de taille x sur des serveurs différents */
+function remplissage(caps, n, x) {
+  const c = caps.filter(v => v > 0); if (!c.length) return Infinity;
+  let a = 0, b = x / Math.min(...c); if (c.length <= n) return b;
+  for (let i = 0; i < 80; i++) { const l = (a + b) / 2; c.reduce((s, v) => s + Math.min(l * v, x), 0) >= n * x ? b = l : a = l; }
+  return b;
+}
+/* Un moniteur par serveur, en nombre impair */
+const moniteurs = (mon, H) => { const v = Math.min(mon, H); return v % 2 ? v : v - 1; };
+/* Une panne : disque (serveurs = 0) ou f serveurs, les plus gros, avec les moniteurs */
+function panne({ groupes, rep, k, m, mon, donnees }, f) {
+  const n = rep || k + m, data = rep ? 1 : k, min = rep ? rep - Math.floor(rep / 2) : k + Math.min(1, m - 1), x = donnees / data, liste = [];
+  groupes.forEach(g => { for (let i = 0; i < g.n; i++) liste.push({ cap: g.d * g.t, t: g.t, d: g.d }); });
+  liste.sort((a, b) => b.cap - a.cap);
+  const caps = liste.map(s => s.cap), H = liste.length, avant = remplissage(caps, n, x), total = groupes.reduce((s, g) => s + g.n * g.d, 0), M = moniteurs(mon, H);
+  if (!f) {
+    let pire = 0, reconstruit = true, copie = 0;
+    groupes.forEach(g => { const i = liste.findIndex(s => s.t === g.t && s.d === g.d), c = caps.map((v, j) => j === i ? v - g.t : v).filter(v => v > 0);
+      if (c.length < n) reconstruit = false; else pire = Math.max(pire, remplissage(c, n, x)); copie = Math.max(copie, Math.min(avant * g.t, x)); });
+    return { f, perte: false, bloque: false, quorum: true, reconstruit, apres: pire, avant, copie, auto: true, M, reste: M };
+  }
+  const c = caps.slice(f), osd = liste.slice(0, f).reduce((s, v) => s + v.d, 0), reste = M - Math.min(f, M);
+  return { f, perte: f > n - data, bloque: n - f < min, quorum: reste > M / 2, reconstruit: c.length >= n && f <= n - data, apres: remplissage(c, n, x), avant,
+    copie: caps.slice(0, f).reduce((s, v) => s + Math.min(avant * v, x), 0), auto: osd <= total * .25 + 1, M, reste, partiel: H > n };
+}
+/* Protection conseillée selon le nombre de serveurs et l'usage (k+m+1 serveurs pour pouvoir reconstruire) */
+function conseil(H, usage) { return H < 3 ? null : usage === 'rbd' || H < 5 ? { cle: 'r3', rep: 3, k: 1, m: 0, nom: '3 copies' } : H < 7 ? { cle: '2+2', rep: 0, k: 2, m: 2, nom: 'Codage à effacement 2+2' } : { cle: '4+2', rep: 0, k: 4, m: 2, nom: 'Codage à effacement 4+2' }; }
+const $ = id => document.getElementById(id), nf = (x, d = 1) => x.toLocaleString('fr-FR', { maximumFractionDigits: d });
+const To = x => nf(x, x < 10 ? 2 : 1) + ' To', Tio = x => nf(x * 1e12 / 1024 ** 4, x < 10 ? 2 : 1) + ' Tio', srv = x => x + (x > 1 ? ' serveurs' : ' serveur');
+function ajoute(n, d, t) {
+  const g = document.createElement('div'); g.className = 'champs groupe';
+  g.innerHTML = '<label>Nombre de serveurs<input class="n" type="number" min="1" max="200" style="width:130px"></label><label>Disques par serveur<input class="d" type="number" min="1" max="100" style="width:130px"></label><label>Taille d’un disque (To)<input class="t" type="number" min="0" step="any" style="width:150px"></label>';
+  [['.n', n], ['.d', d], ['.t', t]].forEach(([c, v]) => g.querySelector(c).value = v);
+  if ($('groupes').children.length) { const b = document.createElement('button'); b.type = 'button'; b.className = 'second'; b.textContent = 'Retirer'; b.onclick = () => { g.remove(); rendu(); $('ajout').focus(); }; g.append(b); }
+  $('groupes').append(g);
+}
+function rendu() {
+  const out = $('out'), p = $('prot').value, libre = p === 'ec';
+  document.querySelectorAll('.ec').forEach(e => e.hidden = !libre); $('ajout').hidden = $('groupes').children.length >= 6;
+  const groupes = [...document.querySelectorAll('.groupe')].map(g => ({ n: Number(g.querySelector('.n').value), d: Number(g.querySelector('.d').value), t: Number(g.querySelector('.t').value) }));
+  const ent = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
+  if (!groupes.every(g => ent(g.n, 1, 200) && ent(g.d, 1, 100) && g.t > 0 && g.t < 1e4)) { out.innerHTML = '<p>Indiquez des nombres entiers de serveurs (200 au plus) et de disques (100 au plus), et une taille supérieure à zéro.</p>'; return; }
+  const rep = p[0] === 'r' ? Number(p[1]) : 0, [k, m] = rep ? [1, 0] : libre ? [Number($('k').value), Number($('m').value)] : p.split('+').map(Number);
+  if (!rep && !(ent(k, 2, 20) && ent(m, 1, 10))) { out.innerHTML = '<p>Choisissez k entre 2 et 20, et m entre 1 et 10.</p>'; return; }
+  const r = calcul({ groupes, rep, k, m, reserve: $('res').value, seuil: Number($('seuil').value) / 100 });
+  const nom = rep ? rep + ' copies' : 'le codage ' + k + '+' + m;
+  $('cmd').hidden = !!r.erreur; const but = Number($('but').value) || 0, usage = $('usage').value, mon = Number($('mon').value); recommande(groupes, usage, but);
+  if (r.erreur) { $('pannes').innerHTML = '<p>Choisissez d’abord une protection possible avec vos serveurs.</p>'; out.innerHTML = '<p class="gros">Pas assez de serveurs</p><p>Avec ' + nom + ', il faut au moins ' + r.n + ' serveurs. Vous en avez indiqué ' + r.H + '.</p>'; return; }
+  const avis = [], dem = $('res').value;
+  if (dem[0] === 's' && r.mode !== dem) avis.push('Avec ' + srv(r.H) + ' et ' + nom + ', Ceph ne peut pas reconstruire ailleurs après ' + (dem === 's1' ? 'la perte d’un serveur' : 'la perte de deux serveurs') + ' : il en faudrait ' + (r.n + Number(dem[1])) + '. Le calcul garde seulement la place ' + (r.mode === 'd' ? 'd’un disque.' : 'prévue par le remplissage choisi.'));
+  else if (dem === 'd' && r.mode === '0') avis.push('Avec un seul disque par serveur et aucun serveur en plus, Ceph ne peut pas reconstruire après une panne.');
+  if (rep === 2) avis.push('Avec 2 copies, une seconde panne pendant la reconstruction fait perdre des données. Trois copies sont le réglage par défaut de Ceph.');
+  if (!rep && m === 1) avis.push('La documentation de Ceph déconseille fortement m = 1 pour des données de production.');
+  if (!rep && (k > 4 || m > 2)) avis.push('La documentation de Ceph déconseille k > 4 ou m > 2 sans bien en mesurer les conséquences.');
+  if (but > r.max) avis.push('Vos ' + To(but) + ' ne tiennent pas dans cette configuration : les écritures se bloquent au plus tard vers ' + To(r.max) + '.');
+  else if (but > r.utile) avis.push('Vos ' + To(but) + ' dépassent l’espace conseillé. Une panne peut alors remplir les disques restants.');
+  if (mon > r.H) avis.push('Vous avez ' + srv(r.H) + ' pour ' + mon + ' moniteurs. Le calcul en compte ' + moniteurs(mon, r.H) + ' : un par serveur au plus, et un nombre impair.');
+  if (mon === 1) avis.push('Avec un seul moniteur, la perte de son serveur arrête tout le cluster.');
+  else if (mon === 3 && r.H >= 5) avis.push('À partir de 5 serveurs, la documentation de Ceph recommande 5 moniteurs.');
+  const copies = r.ecrit - r.utile, libreR = r.brut - r.ecrit, pc = v => 100 * v / r.brut;
+  const parts = [['#0E6BA8', 'Vos données', r.utile], ['#001A39', rep ? 'Copies' : 'Parité', copies], ['#cfd8e3', 'À laisser libre', libreR]];
+  out.innerHTML = '<p class="gros">' + To(r.utile) + ' de données</p><p class="aide">C’est l’espace conseillé, soit ' + Tio(r.utile) + ' dans les outils de Ceph.</p>'
+    + '<div class="barre" aria-hidden="true">' + parts.map(a => '<i style="width:' + pc(a[2]) + '%;background:' + a[0] + '"></i>').join('') + '</div>'
+    + '<ul class="legende">' + parts.map(a => '<li><i style="background:' + a[0] + '"></i>' + a[1] + ' : ' + To(a[2]) + ' (' + nf(pc(a[2]), 0) + ' %)</li>').join('') + '</ul>'
+    + avis.map(a => '<div class="avis">' + a + '</div>').join('')
+    + '<table><tr><th>Capacité totale des disques</th><td>' + To(r.brut) + ' (' + Tio(r.brut) + ')</td></tr>'
+    + '<tr><th>Rendement de la protection</th><td>' + nf(100 * r.rendement) + ' %</td></tr>'
+    + '<tr><th>Serveurs perdus en même temps sans perte de données</th><td>' + srv(r.perte) + '</td></tr>'
+    + '<tr><th>Serveurs perdus en même temps sans arrêt des accès</th><td>' + srv(r.arret) + '</td></tr>'
+    + '<tr><th>Blocage des écritures, au plus tard vers</th><td>' + To(r.max) + ' de données (disques à 95 %)</td></tr></table>';
+  pannes({ groupes, rep, k, m, mon, donnees: but || r.utile }, r, but, usage); commandes({ rep, k, m, mon: moniteurs(mon, r.H), usage, r });
+}
+const pct = v => nf(100 * v, 0) + ' %';
+function pannes(o, r, but, usage) {
+  if (but > r.max) { $('pannes').innerHTML = '<p>Vos données ne tiennent pas dans cette configuration, même sans panne.</p>'; return; }
+  const tol = r.perte, nb = new Set([1, 2, 3, tol, tol + 1].filter(f => f >= 1 && f <= Math.min(r.H, tol + 1))), L = [0, ...[...nb].sort((a, b) => a - b)];
+  let h = '<p>Avec ' + To(o.donnees) + ' de données' + (but ? '' : ' (l’espace conseillé)') + ', les disques sont remplis à ' + pct(panne(o, 0).avant) + ' en temps normal.</p>';
+  L.forEach(f => {
+    const p = panne(o, f), t = []; let c, e;
+    const plein = p.reconstruit && p.apres > .95, arret = p.reconstruit && p.apres > .9;
+    if (p.perte) { c = 'critique'; e = 'Données perdues'; t.push('Si les disques de ces serveurs sont détruits, ' + (p.partiel ? 'une partie des données n’a plus assez de ' + (o.rep ? 'copies' : 'morceaux') : 'toutes les données sont perdues') + '. Il faut alors restaurer une sauvegarde. Si les serveurs redémarrent, les données reviennent.');
+      if (p.partiel && usage === 'rbd') t.push('Chaque disque virtuel est découpé dans tout le cluster : beaucoup de machines virtuelles peuvent être touchées à la fois.'); }
+    else if (!p.quorum) { c = 'critique'; e = 'Tout le cluster s’arrête'; }
+    else if (p.bloque) { c = 'grave'; e = 'Accès bloqués'; }
+    if (p.bloque && !p.perte) t.push('Les données restent, mais ' + (p.partiel ? 'une partie' : 'l’ensemble') + ' devient inaccessible : il reste moins de ' + (o.rep ? 'copies' : 'morceaux') + ' que le minimum exigé. L’accès revient avec ' + (p.reconstruit && !arret ? 'la reconstruction ou ' : '') + 'le retour d’un serveur.');
+    if (e) ; else if (arret) { c = 'grave'; e = plein ? 'Disques pleins' : 'Reconstruction bloquée'; }
+    else if (!p.reconstruit || p.apres > .85 + 1e-9) { c = 'fragile'; e = 'Service maintenu, mais fragile'; }
+    else { c = ''; e = 'Service maintenu'; }
+    if (!p.quorum) t.push('Au pire, il resterait ' + p.reste + ' moniteur' + (p.reste > 1 ? 's' : '') + ' sur ' + p.M + ', sans majorité : plus aucun accès, même aux données intactes, tant qu’un moniteur n’est pas revenu ou réparé.');
+    if (!p.perte) {
+      if (!p.reconstruit) t.push(f ? 'Reconstruction impossible : il ne reste pas ' + r.n + ' serveurs. Les données gardent une protection réduite jusqu’au remplacement.' : 'Reconstruction impossible : ce serveur n’a pas d’autre disque et il n’y a pas de serveur en plus. Remplacez le disque vite.');
+      else if (plein) t.push('Les disques restants ne suffisent pas : il faudrait les remplir à ' + pct(p.apres) + '. Ceph bloque les écritures à 95 %.');
+      else if (arret) t.push('La reconstruction demanderait des disques remplis à ' + pct(p.apres) + '. Ceph l’arrête à 90 % : la protection reste incomplète.');
+      else t.push('Après 10 minutes, Ceph recopie environ ' + To(p.copie) + ' sur les disques restants, remplis ensuite à ' + pct(p.apres) + '. La protection est alors de nouveau complète.' + (p.apres > .85 + 1e-9 ? ' Ceph affiche une alerte au-delà de 85 %.' : ''));
+      if (p.reconstruit && !p.auto && p.quorum) t.push('Attention : plus d’un quart des disques manque. Ceph ne lance pas seul toute la reconstruction, il faut sortir ces disques à la main (voir les commandes).');
+      if (p.reconstruit && o.rep === 2 || !o.rep && o.m === 1) t.push('Pendant ce temps, une autre panne peut faire perdre des données.');
+    }
+    h += '<div class="cas ' + c + '"><h3>' + (f ? 'Perte de ' + srv(f) + (f > 1 ? ' en même temps' : '') : 'Perte d’un disque') + '</h3><b>' + e + '</b>' + t.map(x => '<p>' + x + '</p>').join('') + '</div>';
+  });
+  $('pannes').innerHTML = h;
+}
+function recommande(groupes, usage, but) {
+  const H = groupes.reduce((s, g) => s + g.n, 0), seuil = Number($('seuil').value) / 100, z = $('reco');
+  const essai = (g, c) => calcul({ groupes: g, rep: c.rep, k: c.k, m: c.m, reserve: 's1', seuil }), c = conseil(H, usage);
+  let ajout = null;
+  for (let i = 0; i <= 200; i++) { const g = groupes.map((v, j) => j ? v : { ...v, n: v.n + i }), d = conseil(H + i, usage); if (!d) continue; const r = essai(g, d); if (!r.erreur && r.mode === 's1' && r.utile >= but) { ajout = { i, d, r }; break; } }
+  const plus = !ajout ? '<p>Même avec 200 serveurs de plus comme ceux du premier groupe, le besoin n’est pas couvert. Choisissez des disques plus gros ou plus nombreux.</p>' : ajout.i ? '<p><strong>Pour ' + (but ? 'stocker ' + To(but) + ' et ' : '') + 'reconstruire seul après la perte d’un serveur :</strong> ajoutez ' + srv(ajout.i) + ' comme ' + (groupes.length > 1 ? 'ceux du premier groupe' : 'les vôtres') + ', soit ' + (H + ajout.i) + ' au total, avec ' + (ajout.d.rep ? '3 copies' : 'le codage ' + ajout.d.cle) + '. L’espace conseillé sera de ' + To(ajout.r.utile) + '.</p>' : '<p>Cette configuration peut reconstruire seule après la perte d’un serveur' + (but ? ', avec vos ' + To(but) : '') + '.</p>';
+  if (!c) { z.innerHTML = '<p class="grosreco">Pas de Ceph avec moins de 3 serveurs</p><p>Il en faut au moins 3 pour garder une majorité de moniteurs et 3 copies. Pour un ou deux serveurs, un RAID, une réplication simple et une sauvegarde sont plus adaptés.</p>' + plus; return; }
+  const r = essai(groupes, c), M = H >= 5 ? 5 : 3;
+  const pourquoi = usage === 'rbd' ? 'Pour des machines virtuelles et des bases de données, les copies sont plus rapides que le codage à effacement, surtout pendant une reconstruction.' : c.rep ? 'Le codage à effacement 2+2 demande 5 serveurs pour pouvoir reconstruire après une panne. En dessous, 3 copies sont plus sûres.' : 'Ce codage supporte la perte de deux serveurs, comme 3 copies, mais avec un rendement de ' + nf(100 * r.rendement, 0) + ' % au lieu de 33 %. Il est plus lent, ce qui convient ' + (usage === 's3' ? 'aux archives.' : 'aux fichiers peu modifiés.');
+  const actuel = $('prot').value === c.cle && Number($('mon').value) === M, opts = [['3 copies', 3, 1, 0], ['2+2', 0, 2, 2], ['4+2', 0, 4, 2]];
+  z.innerHTML = '<p class="grosreco">' + c.nom + ', avec ' + M + ' moniteurs</p><p>' + pourquoi + '</p>' + plus
+    + (actuel ? '<p class="aide">C’est la protection déjà choisie.</p>' : '<button class="principal" type="button" id="appliquer">Appliquer cette protection</button>')
+    + '<div class="tableau"><table><tr><th>Avec vos serveurs</th><th>Espace conseillé</th><th>Reconstruit après la perte d’un serveur</th></tr>' + opts.map(([t, rep, k, m]) => { const q = essai(groupes, { rep, k, m }); return '<tr><td>' + t + '</td>' + (q.erreur ? '<td colspan="2">Impossible : ' + q.n + ' serveurs au moins</td>' : '<td>' + To(q.utile) + '</td><td>' + (q.mode === 's1' ? 'Oui' : 'Non') + '</td>') + '</tr>'; }).join('') + '</table></div>';
+  if (!actuel) $('appliquer').onclick = () => { $('prot').value = c.cle; $('mon').value = String(M); $('res').value = 's1'; rendu(); };
+}
+function commandes({ rep, k, m, mon, usage, r }) {
+  const nom = $('nom').value.replace(/[^A-Za-z0-9_-]/g, '').replace(/^-+/, '') || 'donnees', s = (Number($('seuil').value) / 100).toFixed(2), L = [], min = rep ? rep - Math.floor(rep / 2) : k + Math.min(1, m - 1);
+  const D = usage === 's3' ? 'default.rgw.buckets.data' : nom, meta = nom + '-meta', base = nom + '-base', profil = 'profil-' + k + '-' + m;
+  const copies = (p, t, q) => L.push('ceph osd pool create ' + p, 'ceph osd pool set ' + p + ' crush_rule par-serveur', 'ceph osd pool set ' + p + ' size ' + t, 'ceph osd pool set ' + p + ' min_size ' + q);
+  L.push('# Moniteurs et gestionnaires, sur des serveurs différents', 'ceph orch apply mon ' + mon, 'ceph orch apply mgr 2', '', '# Seuils : alerte, arrêt de la reconstruction, blocage des écritures', 'ceph osd set-nearfull-ratio ' + s, 'ceph osd set-backfillfull-ratio 0.90', 'ceph osd set-full-ratio 0.95', '', '# Attente avant de reconstruire : 600 secondes', 'ceph config set mon mon_osd_down_out_interval 600', '');
+  L.push('# Règle : une copie par serveur', 'ceph osd crush rule create-replicated par-serveur default host', '');
+  if (rep) { L.push('# Pool de données : ' + rep + ' copies, accès maintenu tant qu’il en reste ' + min); copies(D, rep, min); }
+  else L.push('# Pool de données : codage ' + k + '+' + m + ', accès maintenu avec ' + min + ' morceaux', 'ceph osd erasure-code-profile set ' + profil + ' k=' + k + ' m=' + m + ' crush-failure-domain=host', 'ceph osd pool create ' + D + ' erasure ' + profil, 'ceph osd pool set ' + D + ' min_size ' + min);
+  L.push('ceph osd pool set ' + D + ' bulk true', '', '# Plafond à l’espace conseillé : ' + To(r.utile), 'ceph osd pool set-quota ' + D + ' max_bytes ' + Math.floor(r.utile * 1e12), '');
+  if (usage === 'rbd') {
+    if (rep) L.push('# Disques de machines virtuelles', 'rbd pool init ' + D, 'rbd create --size 100G ' + D + '/disque1');
+    else { L.push('# Disques de machines virtuelles : les métadonnées restent en 3 copies', 'ceph osd pool set ' + D + ' allow_ec_overwrites true', 'ceph osd pool application enable ' + D + ' rbd'); copies(meta, 3, 2); L.push('rbd pool init ' + meta, 'rbd create --size 100G --data-pool ' + D + ' ' + meta + '/disque1'); }
+  } else if (usage === 'fs') {
+    L.push('# Partage de fichiers CephFS'); copies(meta, 3, 2);
+    if (rep) L.push('ceph fs new ' + nom + '-fs ' + meta + ' ' + D);
+    else { copies(base, 3, 2); L.push('ceph osd pool set ' + D + ' allow_ec_overwrites true', 'ceph fs new ' + nom + '-fs ' + meta + ' ' + base, 'ceph fs add_data_pool ' + nom + '-fs ' + D); }
+    L.push('ceph orch apply mds ' + nom + '-fs --placement=2');
+    if (!rep) L.push('', '# Une fois le partage monté : ranger le dossier « fichiers » en codage à effacement', 'setfattr -n ceph.dir.layout.pool -v ' + D + ' /mnt/cephfs/fichiers');
+  } else L.push('# Accès S3, zone « default »', 'ceph osd pool application enable ' + D + ' rgw', 'ceph orch apply rgw ' + nom + ' --placement=2');
+  $('nom').value !== nom && document.activeElement !== $('nom') && ($('nom').value = nom);
+  $('c1').textContent = L.join('\n');
+  $('c2').textContent = ['# État général, puis détail des alertes', 'ceph -s', 'ceph health detail', '', '# Remplissage de chaque disque et de chaque pool', 'ceph osd df tree', 'ceph df', '', '# Copies, minimum et seuils réellement en place', 'ceph osd pool ls detail', 'ceph osd dump | grep full_ratio', 'ceph quorum_status -f json-pretty'].join('\n');
+  $('c3').textContent = ['# Trouver ce qui manque', 'ceph health detail', 'ceph osd tree down', '', '# Disque mort : remplacer l’OSD 12 en gardant son numéro', 'ceph orch osd rm 12 --replace', 'ceph orch osd rm status', '', '# Serveur perdu pour longtemps et reconstruction qui ne démarre pas', 'ceph osd out $(ceph osd ls-tree serveur2)', '', '# Arrêt prévu d’un serveur : vérifier, arrêter, puis remettre en service', 'ceph orch host ok-to-stop serveur2', 'ceph orch host maintenance enter serveur2', 'ceph orch host maintenance exit serveur2'].join('\n');
+}
+ajoute(4, 6, 4);
+$('ajout').onclick = () => { ajoute(1, 6, 8); rendu(); $('groupes').lastChild.querySelector('input').focus(); };
+document.querySelector('form').addEventListener('input', rendu); $('nom').addEventListener('input', rendu);
+document.querySelectorAll('[data-copie]').forEach(b => b.addEventListener('click', async () => { b.textContent = await copierTexte($(b.dataset.copie).textContent) ? 'Copié' : 'Copie impossible'; setTimeout(() => b.textContent = 'Copier', 1800); }));
+rendu();
+</script>
+<!-- Required Notice: CAPTAIN-Ceph, Author: Vincent Pleux, Copyright 2027 Vincent Pleux and CAPTAIN SOLUCE (https://www.captainsoluce.fr)
+     Licence : PolyForm Noncommercial 1.0.0, https://polyformproject.org/licenses/noncommercial/1.0.0 -->
+</body></html>
