@@ -2,7 +2,7 @@
 
 Calcule l’espace utile d’un cluster Ceph, montre ce qui se passe à la perte d’un disque ou de plusieurs serveurs, conseille une protection et prépare les commandes de configuration. Un outil gratuit de [Captain Soluce](https://www.captainsoluce.fr).
 
-Sur le site : https://www.captainsoluce.fr/calculateur-ceph
+Sur le site : https://www.captainsoluce.fr/captain-ceph
 
 ## Fichiers
 
